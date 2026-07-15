@@ -39,18 +39,6 @@ vec3 advance_frame(){
 	return color;
 }
 
-float downsampleEmitters(ivec2 st){
-	for(int y = st.y * 4; y < st.y * 4 + 4; y++){
-		for(int x = st.x * 4; x < st.x * 4 + 4; x++){
-			if(getMaterialType(texelFetch(tex_glow_source, ivec2(x, y), 0)) == 2u){
-				return 1.0;
-			}
-		}
-	}
-
-	return 0.0;
-}
-
 uint getMaterial(ivec2 st) {
 	uint mat_here = getMaterialType(texelFetch(tex_glow_source, st, 0));
 	return mat_here;
@@ -181,8 +169,6 @@ vec3 expand_glow_source_color(vec2 uv){
 	return rgb2srgb(s);
 }
 
-// TODO: Optimisation
-// Ensure each vbuffer that needs to do heavy texture lookups start at an even offset to ensure they land in the same quad group.
 void main(){
 	outColor = vec4(0.0, 0.0, 0.0, 1.0);
 
@@ -191,18 +177,10 @@ void main(){
 	}
 
     if (within(VBUF_COLOR_0)) {
-		// ivec2 st = global_st_to_vbuffer_st(st, VBUF_COLOR_0);
-		// vec2 uv = global_st_to_vbuffer_uv(st, VBUF_COLOR_0);
-
-		// vec2 vbuf_st = vec2(st) - VBUF_COLOR_0.pos;
-		// vec2 uv = vec2(st) / (VBUF_COLOR_0.size - vec2(1.0));
-
 		outColor.rgb = sample_glow_source_sum(st);
     }
 
     if (within(VBUF_COLOR_1)) {
-        // ivec2 st = global_st_to_vbuffer_st(st, VBUF_COLOR_1);
-        // outColor.rgb = sample_buffer_texel(VBUF_COLOR_0, st);
 		vec2 uv = global_st_to_vbuffer_uv(st, VBUF_COLOR_1);
         outColor.rgb = expand_glow_source_color(uv);
     }

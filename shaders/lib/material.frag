@@ -22,7 +22,7 @@ uint getMaterialType(vec4 color){
 	}
 
 	// Opaque
-	if((color_u.r & 64u) != 0u){
+	if(color_u.r == 1u && color_u.g == 1u && color_u.b == 1u){
 		return 0u;
 	}
 

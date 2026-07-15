@@ -338,7 +338,7 @@ vec3 rtx_debug(in vec2 uv, in vec2 glow_uv, in vec3 color){
 
 	// ================ Sourge glow buffer ================
 	#ifdef RTX_DEBUG_SOURCE
-	color = texelFetch(tex_glow_unfiltered, ivec2((uv) * GLOW_SIZE), 0).rgb * 4.0;
+	color = texelFetch(tex_glow_unfiltered, ivec2((uv) * GLOW_SIZE), 0).rgb;
 	#endif
 
 	// ================ Glow color ================

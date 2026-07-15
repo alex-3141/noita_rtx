@@ -84,7 +84,7 @@ local function processMaterial(cell)
         -- Note: Setting a glow color for occluders like this clobbers any electricity
         --       color, preventing the electricity contributing to lighting. Liquids
         --       still work through
-        cell.attr.gfx_glow_color = colorToHex( { r = 64, g = 64, b = 64 })
+        cell.attr.gfx_glow_color = colorToHex( { r = 1, g = 1, b = 1 })
         cell.attr.gfx_glow = "1023"
     end
 end
