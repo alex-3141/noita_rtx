@@ -36,9 +36,12 @@ local update = function()
     cam_x = math.floor(cam_x + 0.5)
     cam_y = math.floor(cam_y)
 
-    local delta_x = cam_x - previous_camera_pos_1.x
-    local delta_y = cam_y - previous_camera_pos_1.y
-    GameSetPostFxParameter("rtx_cameradelta_lightcount", delta_x, delta_y, math.min(#light_sources, GLOBAL_LIGHT_MAX), 0)
+    local delta_x_0 = cam_x - previous_camera_pos_0.x
+    local delta_y_0 = cam_y - previous_camera_pos_0.y
+    local delta_x_1 = cam_x - previous_camera_pos_1.x
+    local delta_y_1 = cam_y - previous_camera_pos_1.y
+    GameSetPostFxParameter("rtx_lightcount", math.min(#light_sources, GLOBAL_LIGHT_MAX), 0, 0, 0)
+    GameSetPostFxParameter("rtx_cameradelta", delta_x_0, delta_y_0, delta_x_1, delta_y_1)
 
     previous_camera_pos_1 = previous_camera_pos_0
     previous_camera_pos_0 = { x = cam_x, y = cam_y }

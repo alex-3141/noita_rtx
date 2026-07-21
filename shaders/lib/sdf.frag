@@ -34,20 +34,6 @@ float distanceFieldPassHorizontal(ivec2 st){
 	return float(dist) / 255.0;
 }
 
-vec3 build_sdf(ivec2 buf_st, vec3 outColor){
-    // SDF Pipeline step 1b
-
-    // First vertical pass
-    float distUpper = distanceFieldPassHorizontal(buf_st + ivec2(0, 0));
-    float distLower = distanceFieldPassHorizontal(buf_st + ivec2(0, 120));
-
-    return vec3(
-        distUpper,
-        distLower,
-        outColor.b
-    );
-}
-
 // Finds the distance to the nearest material in the vertical direction
 float distanceFieldPassVertical(ivec2 st){
 	SDFSample centerSample = sample_sdf_texel(st);
@@ -90,9 +76,7 @@ float distanceFieldPassVertical(ivec2 st){
 		minDistSqr = min(minDistSqr, dSqr);
 	}
 
-	float dist = sqrt(float(minDistSqr));
-
-	return dist / 255.0;
+	return sqrt(float(minDistSqr));
 }
 
 #endif

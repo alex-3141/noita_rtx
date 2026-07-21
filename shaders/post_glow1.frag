@@ -30,8 +30,6 @@ vec3 castRays(vec2 uv){
 
 	vec2 center_pos = uv * (GLOW.size - vec2(1.0));
 
-	SDFSample startSample = sample_sdf(center_pos);
-
     // Outwards facing rays
 	for(float ray_index = 0.0; ray_index < rays; ray_index++){
 		float angle = (ray_index / rays + noise) * 6.28318530718;
@@ -53,7 +51,7 @@ vec3 castRays(vec2 uv){
 
 		for(uint step_index = 0; step_index < steps; step_index++){
 			SDFSample sdfSample = sample_sdf(pos);
-			float dist = sdfSample.dist * 255.0;
+			float dist = sdfSample.dist * SDF_RANGE;
 			float occlusionFactor = materialOcclusionFactor(sdfSample.material);
 
 			// Check if emissive
@@ -99,18 +97,7 @@ vec3 monteCarlo(vec2 uv){
 
 void main()
 {
-	outColor = vec4(0.0, 0.0, 0.0, 1.0);
-	outColor.rgb = texelFetch(BUFFER, st, 0).rgb;
-
-    // Copy
-	if (within(VBUF_COLOR_0)) {
-        outColor.rgb = texelFetch(BUFFER, st, 0).rgb;
-    }
-
-    // Copy
-	if (within(VBUF_COLOR_1)) {
-        outColor.rgb = texelFetch(BUFFER, st, 0).rgb;
-    }
+	outColor = vec4(texelFetch(BUFFER, st, 0).rgb, 1.0);
 
 	if (within(VBUF_HDR)) {
         ivec2 hdr_st = global_st_to_vbuffer_st(st, VBUF_HDR);
@@ -135,6 +122,15 @@ void main()
 
 	if (within(SDF)) {
 		ivec2 buf_st = global_st_to_vbuffer_st(st, SDF);
-        outColor.rgb = build_sdf(buf_st, outColor.rgb);
+
+		// SDF Pipeline step 1b
+		float distUpper = distanceFieldPassHorizontal(buf_st + ivec2(0, 0));
+		float distLower = distanceFieldPassHorizontal(buf_st + ivec2(0, 121));
+
+		outColor.rgb = vec3(
+			distUpper,
+			distLower,
+			outColor.b
+		);
 	}
 }

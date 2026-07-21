@@ -81,12 +81,19 @@ varying vec2 tex_coord_fogofwar;
 // #define RTX_DEBUG_LIGHT_POSITIONS
 // #define RTX_DEBUG_LIGHT_POSITIONS_RULER
 // #define RTX_DEBUG_SDF
+// #define RTX_DEBUG_SDF_INTERP
 // #define RTX_DEBUG_SDF_RINGS
 // #define RTX_DEBUG_EMITTER
 // #define RTX_DEBUG_EMITTER_FILL
 // #define RTX_DEBUG_MATERIAL
 // #define RTX_DEBUG_EMITTER_COLOR
 // #define RTX_DEBUG_GLOW_COLOR
+// #define RTX_DEBUG_LIGHTS
+// #define RTX_DEBUG_NORMAL
+// #define RTX_DEBUG_ALIGN
+
+// Effects
+#define RTX_NORMAL
 
 #define TONEMAP_FNC tonemapUncharted
 #undef DIGITS_SIZE
@@ -94,7 +101,8 @@ varying vec2 tex_coord_fogofwar;
 #define BUFFER tex_glow
 
 uniform sampler2D rtx_tex_lights;
-uniform vec4 rtx_cameradelta_lightcount;
+uniform vec4 rtx_lightcount;
+uniform vec4 rtx_cameradelta;
 uniform vec4 rtx_exposure_ambient_dust;
 
 const vec2 SCREEN_SIZE = vec2(431.0, 242.0);
@@ -109,12 +117,34 @@ const vec2 SCREEN_SIZE = vec2(431.0, 242.0);
 #include "./lib/vbuffer.frag"
 #include "./lib/sdf.frag"
 
-// Get the camera delta across 2 frames
-vec2 camera_compensation() {
+// Based off trial an error. Should be replaced with true convertion ratios
+vec2 uv_to_glow_uv(in vec2 uv){
+	vec2 glow_uv = vec2(1.0 - uv.x, uv.y);
+	glow_uv *= vec2(0.993, 0.9947);
+	glow_uv = vec2(1.0 - glow_uv.x, glow_uv.y);
+	glow_uv = ((glow_uv - 0.5) * vec2(1.0, 1.00185)) + 0.5;
+	glow_uv += (fract(camera_pos.xy) / GLOW_SIZE);
+	glow_uv += vec2(-0.0011, -0.001);
+	return glow_uv;
+}
+
+
+// Get the camera delta
+vec2 camera_compensation_1() {
 	// Only add offset if game isn't paused to not interfere with screenshots
 	// TODO: Find better way to tell if game is paused, this may be used for other things
 	if (overlay_color.a < 0.7) {
-		return rtx_cameradelta_lightcount.xy;
+		return rtx_cameradelta.xy;
+	}
+
+	return vec2(0.0);
+}
+
+vec2 camera_compensation_2() {
+	// Only add offset if game isn't paused to not interfere with screenshots
+	// TODO: Find better way to tell if game is paused, this may be used for other things
+	if (overlay_color.a < 0.7) {
+		return rtx_cameradelta.zw;
 	}
 
 	return vec2(0.0);
@@ -139,7 +169,7 @@ vec3 cast_ray_point(in vec2 pos, in vec2 target, in vec3 target_color){
 
 		// Sample SDF and material info
 		SDFSample sdfSample = sample_sdf_texel(ivec2(next_pos));
-		float d = sdfSample.dist * 255.0;
+		float d = sdfSample.dist * SDF_RANGE;
 
 		float occlusionFactor = materialOcclusionFactor(sdfSample.material);
 
@@ -163,7 +193,7 @@ vec3 cast_ray_point(in vec2 pos, in vec2 target, in vec3 target_color){
 }
 
 vec4 rtx_debug_light_count(in vec2 uv){
-	float count = rtx_cameradelta_lightcount.z;
+	float count = rtx_lightcount.x;
 	vec3 digit = vec3( digits( uv * 7.0 + vec2(0.0, -0.3), count, 0.0, 0.0));
 	vec3 color = step(0.01, count) * digit * vec3(1.0, 0.0, 0.0);
 	return vec4(color, color == vec3(0.0) ? 0.0 : 1.0);
@@ -190,56 +220,57 @@ Light getLight(in uint index) {
 
 vec3 getPointLightSources(in vec2 uv){
 	vec3 accumulated_light = vec3(0.0);
-	uint light_count = uint(rtx_cameradelta_lightcount.z);
-	vec2 subpixel_offset = fract(camera_pos.xy) / GLOW_SIZE;
+	uint light_count = uint(rtx_lightcount.x);
 
 	// The coordiante spaces of the world and SDF differ due to different resolutions.
 	// Some ajustments need to be made to re-align everything.
 	// TODO: See if these can be baked into earlier calculations, or applied
 	// during lightcomponent processing in Lua
 
-	const vec2 ratio = vec2(427.0 / 431.0, 1.0);
-	const vec2 offset = vec2(3.0, -1.0);
-
 	// Convert into SDF space
-	vec2 pos = (vec2(uv.x, 1.0 - uv.y) + subpixel_offset) * GLOW_SIZE;
-	pos = (pos - vec2(0.5)) * ratio + vec2(0.5);
-	pos += offset;
+	vec2 glow_uv = uv_to_glow_uv(vec2(uv.x, 1.0 - uv.y));
+	vec2 pos = glow_uv;
+
+	// Calculate normals
+	#ifdef RTX_NORMAL
+
+	// SDF is 1 frame delayed
+	float d = sample_sdf_interp(glow_uv + camera_compensation_1() / GLOW.size);
+	vec2 normal = normalize(vec2(
+		-dFdx(d),
+		dFdy(d)
+	));
+	// Material is 0 frame delayed
+	uint mat = sampleMaterial(glow_uv * GLOW_BOUNDS);
+
+	#endif
 
 	for(uint i = 0u; i < light_count; i++) {
 		Light light = getLight(i);
-		light.pos += subpixel_offset;
+		light.pos = uv_to_glow_uv(light.pos);
 
 		vec2 edge = abs(light.pos - vec2(0.5));
 		float edge_factor  = smoothstep(0.5, 0.485, max(edge.x, edge.y));
 
-		light.pos = (((light.pos - vec2(0.5)) * ratio) + vec2(0.5)) * GLOW_SIZE;
-		light.pos += vec2(1.0, -1.0);
-
-		vec3 point_light = cast_ray_point(pos, light.pos, light.color);
+		vec3 point_light = cast_ray_point(pos * GLOW_BOUNDS, light.pos * GLOW_BOUNDS, light.color);
 
 		// Reduce sudden pop-in for lights on edge of screen
 		point_light *= edge_factor;
 
 		// Depth hinting
-
-		// if (d_here <= 0.0){
-		// 	vec3 light_dir = normalize(vec3(light_pos, 0.0) - vec3(tex_coord_y_inverted_, 0.0));
-		// 	// Additive
-		// 	float diffuse = max(0.0, dot(terrain_normal, light_dir));
-		// 	accumulated_light += point_light * (1.0 + diffuse);
-
-		// 	// Subtractive
-		// 	// float diffuse = max(0.3, dot(terrain_normal, light_dir));
-		// 	// accumulated_light += point_light * diffuse;
-
-		// 	// Flat
-		// 	// accumulated_light += point_light;
-		// } else {
-		// 	accumulated_light += point_light;
-		// }
-
+		#ifdef RTX_NORMAL
+		if (mat == 0u){
+			vec2 light_dir = normalize(light.pos - pos);
+			// float diffuse = max(0.3, dot(normal, light_dir));
+			float diffuse = min(0.5, max(0.0, dot(normal, light_dir)));
+			accumulated_light += point_light * diffuse;
+		} else {
+			accumulated_light += point_light;
+		}
+		#else
 		accumulated_light += point_light;
+		#endif
+
 	}
 
 	return accumulated_light;
@@ -247,7 +278,7 @@ vec3 getPointLightSources(in vec2 uv){
 
 vec3 rtx_debug_light_positions(in vec2 uv){
 	vec3 color = vec3(0.0);
-	uint light_count = uint(rtx_cameradelta_lightcount.z);
+	uint light_count = uint(rtx_lightcount.x);
 	vec2 subpixel_offset = fract(camera_pos.xy) / SCREEN_SIZE;
 	uv += subpixel_offset;
 	vec2 frag = 1.0 / window_size;
@@ -273,7 +304,7 @@ vec3 rtx_compute_light(in vec2 tex_coord, in vec2 tex_coord_glow){
 	vec3 summed_light = vec3(0.0);
 
 	vec3 point_light = getPointLightSources(tex_coord);
-	vec2 coord_glow_compensated = tex_coord_glow + camera_compensation() / GLOW_BOUNDS;
+	vec2 coord_glow_compensated = tex_coord_glow + camera_compensation_2() / GLOW_BOUNDS;
 	// vec3 glow_light = sample_hdr_buffer(coord_glow_compensated);
 	vec3 glow_light = sample_hdr_buffer_gaussian_5x5(coord_glow_compensated);
 	// vec3 glow_light = sample_hdr_buffer_gaussian_3x3(coord_glow_compensated);
@@ -298,6 +329,9 @@ vec3 rtx_compute_light(in vec2 tex_coord, in vec2 tex_coord_glow){
 
 // Multiply with scene and composite
 vec3 rtx_composite(in vec4 fg_srgb, in vec3 bg_srgb, in vec4 fog, in vec3 light){
+	#ifdef RTX_DEBUG_LIGHTS
+	return light;
+	#endif
 	fg_srgb.rgb = mix(fg_srgb.rgb, fog.rgb, fog.a);
 	fg_srgb.a += (1.0 - fg_srgb.a) * fog.a;
 
@@ -328,7 +362,7 @@ vec3 rtx_tonemap(in vec3 composited){
 
 vec3 rtx_debug(in vec2 uv, in vec2 glow_uv, in vec3 color){
 	uv = vec2(uv.x, 1.0 - uv.y);
-	vec2 coord_glow_compensated = glow_uv + camera_compensation() / GLOW_BOUNDS;
+	vec2 coord_glow_compensated = glow_uv + camera_compensation_2() / GLOW_BOUNDS;
 
 	// ================ Glow buffer ================
 	#ifdef RTX_DEBUG_BUFFER
@@ -353,15 +387,56 @@ vec3 rtx_debug(in vec2 uv, in vec2 glow_uv, in vec3 color){
 	#endif
 
 	#ifdef RTX_DEBUG_SDF
-	// color = vec3(sample_sdf_texel(ivec2(round(uv * GLOW_BOUNDS))).dist);
-	color = vec3(sample_sdf(uv * GLOW_BOUNDS).dist);
+	color = vec3(sample_sdf(uv_to_glow_uv(uv) * GLOW_BOUNDS).dist);
+	// color.g = sample_sdf(uv_to_glow_uv(uv) * GLOW_BOUNDS).dist;
+	#endif
+
+	#ifdef RTX_DEBUG_SDF_INTERP
+	{
+		color = vec3(sample_sdf_interp(uv_to_glow_uv(uv)));
+		// color = vec3(sample_sdf_interp(glow_uv));
+	}
+	#endif
+
+	#ifdef RTX_DEBUG_ALIGN
+	const vec2 ratio = vec2(427.0 / 431.0, 1.0);
+	vec2 uv_fg = ((vec2(uv.x, 1.0 - uv.y) - 0.5) ) + 0.5;
+	vec2 coord_fg = round(uv_fg * (textureSize(tex_fg, 0) - vec2(1.0)));
+	float fg = luma(texelFetch(tex_fg, ivec2(coord_fg), 0).rgb) > 0.1 ? 1.0 : 0.0;
+
+	vec2 uv_mat = uv_to_glow_uv(uv);
+
+	vec2 coord_mat = round(uv_mat * (textureSize(tex_glow, 0) - vec2(1.0)));
+	float mat = sampleMaterial(coord_mat) == 0u ? 1.0 : 0.0;
+
+	vec3 buf = texelFetch(tex_glow, ivec2(coord_mat) + ivec2(0, 120), 0).rgb;
+
+	return vec3(fg, mat, 0.0);
+	#endif
+
+	#ifdef RTX_DEBUG_NORMAL
+	{
+		vec2 glow_uv = uv_to_glow_uv(uv);
+		// SDF is 1 frame delayed
+		float d = sample_sdf_interp(glow_uv + camera_compensation_1() / GLOW.size);
+		vec2 delta = vec2(
+			-dFdx(d),
+			dFdy(d)
+		);
+		// Material is 0 frame delayed
+		uint mat = sampleMaterial(glow_uv * GLOW_BOUNDS);
+		if(mat == 0u){
+			color = vec3((normalize(delta) + 1.0) * 0.5, 0.0);
+		}
+	}
 	#endif
 
 	// ================ SDF rings ================
 	#ifdef RTX_DEBUG_SDF_RINGS
-	SDFSample sdf = sample_sdf_texel(ivec2(uv * GLOW_BOUNDS));
-	uint dist = uint(sdf.dist * 255.0);
-	float ring = ((dist & 3u) == 0u) ? (1.0 - sdf.dist * 3.0) * 0.3 : 0.0;
+	SDFSample sdf = sample_sdf_texel(ivec2(uv_to_glow_uv(uv) * GLOW_BOUNDS));
+	float d = sdf.dist * SDF_RANGE;
+	uint dist = uint(d * 255.0);
+	float ring = ((dist & 3u) == 0u) ? (1.0 - d * 3.0) * 0.3 : 0.0;
 	color = mix(color, vec3(0.0, 1.0, 1.0), max(0.0, ring));
 	#endif
 
@@ -393,18 +468,18 @@ vec3 rtx_debug(in vec2 uv, in vec2 glow_uv, in vec3 color){
 
 	// ================ Materials ================
 	#ifdef RTX_DEBUG_MATERIAL
-	uint mat = sampleMaterial(tex_coord_glow_ * (GLOW_BOUNDS + vec2(1.0)));
+	uint mat = sampleMaterial(uv_to_glow_uv(uv) * GLOW_BOUNDS);
 	if(mat == 0u) {
-		color = vec3(0.7, 0.0, 0.0);
+		color += vec3(0.7, 0.0, 0.0);
 	}
 	if(mat == 1u) {
-		color = vec3(0.0, 0.7, 0.0);
+		color += vec3(0.0, 0.7, 0.0);
 	}
 	if(mat == 2u) {
-		color = vec3(0.0, 0.0, 0.7);
+		color += vec3(0.0, 0.0, 0.7);
 	}
 	if(mat == 3u) {
-		color = vec3(0.7, 0.0, 0.7);
+		color += vec3(0.0, 0.0, 0.0);
 	}
 	#endif
 

@@ -2,6 +2,8 @@
 #define INCLUDE_COMMON
 
 #define FRAME_COUNTER ivec2(430, 0)
+// SDF scaling factor make derivative functions produce better output
+#define SDF_RANGE 63.0
 
 struct SDFSample {
 	float dist;

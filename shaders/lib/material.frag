@@ -83,8 +83,8 @@ uint getMaterialType(vec4 color){
 }
 
 uint sampleMaterial(ivec2 st){
-	if (st.y < 120) {
-		uint data = uint(texelFetch(BUFFER, st + ivec2(0, 120), 0).b * 255.0);
+	if (st.y < 121) {
+		uint data = uint(texelFetch(BUFFER, st + ivec2(0, 121), 0).b * 255.0);
 		return (data >> 6) & 0x3u;
 	} else {
 		uint data = uint(texelFetch(BUFFER, st, 0).b * 255.0);

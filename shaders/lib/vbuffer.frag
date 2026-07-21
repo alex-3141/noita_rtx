@@ -22,7 +22,7 @@ const VBuffer VBUF_PARTICLE_1 = VBuffer(vec2(108.0, 60.0), vec2(107.0, 60.0));
 const VBuffer VBUF_NORMAL_0 = VBuffer(vec2(214.0, 0.0), vec2(108.0, 60.0));
 const VBuffer VBUF_NORMAL_1 = VBuffer(vec2(322.0, 0.0), vec2(108.0, 60.0));
 const VBuffer VBUF_HDR = VBuffer(vec2(214.0, 60.0), vec2(214.0, 60.0));
-const VBuffer SDF = VBuffer(vec2(0.0, 120.0), vec2(431.0, 121.0));
+const VBuffer SDF = VBuffer(vec2(0.0, 121.0), vec2(431.0, 121.0));
 
 bool within(VBuffer vbuffer) {
 	return st.x >= vbuffer.pos.x &&
@@ -163,7 +163,7 @@ float sample_emitter_sdf(vec2 uv) {
 SDFSample sample_sdf_texel(ivec2 st) {
 	ivec2 offset = ivec2(0);
 	if(st.y < 121){
-		offset = ivec2(0, 120);
+		offset = ivec2(0, 121);
 	}
 	ivec2 sample_st = ivec2(st) + offset;
 	vec3 texel = texelFetch(BUFFER, sample_st, 0).rgb;
@@ -181,12 +181,42 @@ SDFSample sample_sdf_texel(ivec2 st) {
 	return SDFSample(dist, material);
 }
 
+// Distance only
+float sample_sdf_interp(in vec2 uv) {
+	ivec2 st = ivec2(floor(vec2(uv * GLOW_BOUNDS)));
+
+	float ul, ur, dl, dr;
+
+	// Manual lerp across SDF seam
+	if(st.y <= 119){
+		ul = texelFetch(BUFFER, st + ivec2(0, 0 + 121), 0).r;
+		ur = texelFetch(BUFFER, st + ivec2(1, 0 + 121), 0).r;
+		dl = texelFetch(BUFFER, st + ivec2(0, 1 + 121), 0).r;
+		dr = texelFetch(BUFFER, st + ivec2(1, 1 + 121), 0).r;
+	} else if(st.y == 120){
+		ul = texelFetch(BUFFER, st + ivec2(0, 0 + 121), 0).r;
+		ur = texelFetch(BUFFER, st + ivec2(1, 0 + 121), 0).r;
+		dl = texelFetch(BUFFER, st + ivec2(0, 1), 0).g;
+		dr = texelFetch(BUFFER, st + ivec2(1, 1), 0).g;
+	} else {
+		ul = texelFetch(BUFFER, st + ivec2(0, 0), 0).g;
+		ur = texelFetch(BUFFER, st + ivec2(1, 0), 0).g;
+		dl = texelFetch(BUFFER, st + ivec2(0, 1), 0).g;
+		dr = texelFetch(BUFFER, st + ivec2(1, 1), 0).g;
+	}
+
+	vec2 f = fract(vec2(uv * GLOW_BOUNDS));
+	float top = mix(ul, ur, f.x);
+	float bottom = mix(dl, dr, f.x);
+	return mix(top, bottom, f.y);
+}
+
 SDFSample sample_sdf(in vec2 pos) {
 	pos = round(pos);
     ivec2 offset = ivec2(0, 0);
 
 	if(pos.y < 121.0){
-        offset = ivec2(0, 120);
+        offset = ivec2(0, 121);
 	}
 
 	vec3 s_texel = texelFetch(BUFFER, ivec2(pos + offset), 0).rgb;

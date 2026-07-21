@@ -205,15 +205,17 @@ void main(){
     }
 
 	if (within(SDF)) {
-		ivec2 sdf_st = global_st_to_vbuffer_st(st, SDF);
+		// ivec2 sdf_st = global_st_to_vbuffer_st(st, SDF);
+		ivec2 sdf_st_upper = st - ivec2(SDF.pos);
+		ivec2 sdf_st_lower = sdf_st_upper + ivec2(0, 121);
 
 		// Bits:
 		//   - 0-1: Current material for upper half of screen
 		//   - 2-3: Current material for lower half of screen
 		//   - 4-5: Previous material for upper half of screen
 		//   - 6-7: Previous material for lower half of screen
-		uint materialUpper = getMaterial(sdf_st);
-		uint materialLower = getMaterial(sdf_st + ivec2(0, GLOW_BOUNDS.y / 2.0));
+		uint materialUpper = getMaterial(sdf_st_upper);
+		uint materialLower = getMaterial(sdf_st_lower);
 		uint currentMaterials = materialUpper << 2 | materialLower;
 
 		vec3 previousFrame = texelFetch(BUFFER, st, 0).rgb;
@@ -226,8 +228,12 @@ void main(){
 		// Pipeline step 2a
 		//   - SDF Second pass (vertical)
 
-		float distUpper = distanceFieldPassVertical(sdf_st + ivec2(0, 0));
-		float distLower = distanceFieldPassVertical(sdf_st + ivec2(0, 121));
+		// True distances, max 255
+		float distUpper = distanceFieldPassVertical(sdf_st_upper);
+		float distLower = distanceFieldPassVertical(sdf_st_lower);
+
+		distLower = min(distLower, SDF_RANGE) / SDF_RANGE;
+		distUpper = min(distUpper, SDF_RANGE) / SDF_RANGE;
 
 		outColor.rgb = vec3(
 			distUpper,
