@@ -260,7 +260,7 @@ void main(){
 
 		// Add vanilla particle glow
 		vec3 particle_glow = texelFetch(BUFFER, ivec2(VBUF_PARTICLE_1.pos + round(uv * (VBUF_PARTICLE_1.size - vec2(1.0)))), 0).rgb;
-		glow += srgb2rgb(particle_glow) * 512.0;
+		glow += srgb2rgb(particle_glow) * 127.0;
 
 		uvec3 glow_bits = uvec3(glow * 255.0);
 		glow_bits = min(glow_bits, 0xFFFFu);
