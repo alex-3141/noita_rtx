@@ -2,8 +2,14 @@
 #define INCLUDE_COMMON
 
 #define FRAME_COUNTER ivec2(430, 0)
+#define RTX_NORMAL
+#ifdef RTX_NORMAL
 // SDF scaling factor make derivative functions produce better output
 #define SDF_RANGE 63.0
+#else
+#define SDF_RANGE 255.0
+#endif
+#define RTX_NORMAL_AMOUNT 1.0
 
 struct SDFSample {
 	float dist;

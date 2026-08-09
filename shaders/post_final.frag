@@ -92,9 +92,6 @@ varying vec2 tex_coord_fogofwar;
 // #define RTX_DEBUG_NORMAL
 // #define RTX_DEBUG_ALIGN
 
-// Effects
-#define RTX_NORMAL
-
 #define TONEMAP_FNC tonemapUncharted
 #undef DIGITS_SIZE
 #define DIGITS_SIZE vec2(0.25)
@@ -218,7 +215,7 @@ Light getLight(in uint index) {
 	return Light (vec3(r, g, b), vec2(x, y));
 }
 
-vec3 getPointLightSources(in vec2 uv){
+vec3 getPointLightSources(in vec2 glow_uv, in vec2 normal, in float d, in uint material){
 	vec3 accumulated_light = vec3(0.0);
 	uint light_count = uint(rtx_lightcount.x);
 
@@ -227,23 +224,7 @@ vec3 getPointLightSources(in vec2 uv){
 	// TODO: See if these can be baked into earlier calculations, or applied
 	// during lightcomponent processing in Lua
 
-	// Convert into SDF space
-	vec2 glow_uv = uv_to_glow_uv(vec2(uv.x, 1.0 - uv.y));
 	vec2 pos = glow_uv;
-
-	// Calculate normals
-	#ifdef RTX_NORMAL
-
-	// SDF is 1 frame delayed
-	float d = sample_sdf_interp(glow_uv + camera_compensation_1() / GLOW.size);
-	vec2 normal = normalize(vec2(
-		-dFdx(d),
-		dFdy(d)
-	));
-	// Material is 0 frame delayed
-	uint mat = sampleMaterial(glow_uv * GLOW_BOUNDS);
-
-	#endif
 
 	for(uint i = 0u; i < light_count; i++) {
 		Light light = getLight(i);
@@ -259,11 +240,10 @@ vec3 getPointLightSources(in vec2 uv){
 
 		// Depth hinting
 		#ifdef RTX_NORMAL
-		if (mat == 0u){
+		if (material == 0u){
 			vec2 light_dir = normalize(light.pos - pos);
-			// float diffuse = max(0.3, dot(normal, light_dir));
-			float diffuse = min(0.5, max(0.0, dot(normal, light_dir)));
-			accumulated_light += point_light * diffuse;
+			float diffuse = RTX_NORMAL_AMOUNT * max(0.0, dot(normal, light_dir));
+			accumulated_light += point_light + point_light * diffuse;
 		} else {
 			accumulated_light += point_light;
 		}
@@ -303,7 +283,22 @@ vec3 rtx_debug_light_positions(in vec2 uv){
 vec3 rtx_compute_light(in vec2 tex_coord, in vec2 tex_coord_glow){
 	vec3 summed_light = vec3(0.0);
 
-	vec3 point_light = getPointLightSources(tex_coord);
+	vec2 glow_uv = uv_to_glow_uv(vec2(tex_coord.x, 1.0 - tex_coord.y));
+	// vec2 glow_uv = tex_coord_glow;
+
+	// SDF is 1 frame delayed
+	vec2 here = glow_uv + camera_compensation_1() / GLOW.size;
+	float d = sample_sdf_interp(here);
+
+	vec2 normal = normalize(vec2(
+		-dFdx(d),
+		dFdy(d)
+	));
+
+	// Material is 0 frame delayed
+	uint material = sampleMaterial(glow_uv * GLOW_BOUNDS);
+
+	vec3 point_light = getPointLightSources(glow_uv, normal, d, material);
 	vec2 coord_glow_compensated = tex_coord_glow + camera_compensation_2() / GLOW_BOUNDS;
 	// vec3 glow_light = sample_hdr_buffer(coord_glow_compensated);
 	vec3 glow_light = sample_hdr_buffer_gaussian_5x5(coord_glow_compensated);
