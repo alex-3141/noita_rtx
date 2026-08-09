@@ -119,9 +119,9 @@ vec2 uv_to_glow_uv(in vec2 uv){
 	vec2 glow_uv = vec2(1.0 - uv.x, uv.y);
 	glow_uv *= vec2(0.993, 0.9947);
 	glow_uv = vec2(1.0 - glow_uv.x, glow_uv.y);
-	glow_uv = ((glow_uv - 0.5) * vec2(1.0, 1.00185)) + 0.5;
 	glow_uv += (fract(camera_pos.xy) / GLOW_SIZE);
-	glow_uv += vec2(-0.0011, -0.001);
+	glow_uv += vec2(-0.0011, -0.009);
+	glow_uv += vec2(0.0, 0.01);
 	return glow_uv;
 }
 
