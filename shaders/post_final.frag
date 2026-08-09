@@ -327,7 +327,7 @@ vec3 rtx_composite(in vec4 fg_srgb, in vec3 bg_srgb, in vec4 fog, in vec3 light)
 	#ifdef RTX_DEBUG_LIGHTS
 	return light;
 	#endif
-	fg_srgb.rgb = mix(fg_srgb.rgb, fog.rgb, fog.a);
+	fg_srgb.rgb = mix(fg_srgb.rgb, fog.rgb, fog.a * 0.7);
 	fg_srgb.a += (1.0 - fg_srgb.a) * fog.a;
 
 	vec4 fg = vec4( srgb2rgb(fg_srgb.rgb), fg_srgb.a);
