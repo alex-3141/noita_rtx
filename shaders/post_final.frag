@@ -92,7 +92,7 @@ varying vec2 tex_coord_fogofwar;
 // #define RTX_DEBUG_NORMAL
 // #define RTX_DEBUG_ALIGN
 
-#define TONEMAP_FNC tonemapUncharted
+#define TONEMAP_FNC tonemapUncharted2
 #undef DIGITS_SIZE
 #define DIGITS_SIZE vec2(0.25)
 #define BUFFER tex_glow
