@@ -11,6 +11,9 @@ uniform float		time;
 out vec4 outColor;
 
 #define BUFFER tex_glow_prev_frame
+#define RTX_PARTICLE_BRIGHTNESS 1.0
+#define RTX_PARTICLE_THRESHOLD 0.001
+#define RTX_PARTICLE_FILL_AIR_ONLY
 
 // Lygia includes
 #include "../lygia/math/const.glsl"
@@ -93,8 +96,7 @@ vec3 sample_glow_source_sum(ivec2 st){
 		sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 3,  5))));
 	}
 
-	return rgb2srgb(sum);
-	// return rgb2srgb(sum / 16.0);
+	return sum;
 }
 
 
@@ -135,38 +137,42 @@ vec3 smartDeNoise(vec2 uv, vec2 pixel, float sigma, float kSigma, float threshol
 }
 
 vec3 downsample_particle_glow(vec2 uv){
-	vec2 particle_uv = vec2(uv.x, 1.0 - uv.y);
 	vec3 particle_glow = vec3(0.0);
-	vec2 p = 1.0 / vec2(430.0, 242.0);
 
-	particle_glow += srgb2rgb(texture2D(tex_glow_source_particles, particle_uv + vec2(-p.x, -p.y)).rgb);
-	particle_glow += srgb2rgb(texture2D(tex_glow_source_particles, particle_uv + vec2( p.x, -p.y)).rgb);
-	particle_glow += srgb2rgb(texture2D(tex_glow_source_particles, particle_uv + vec2(-p.x,  p.y)).rgb);
-	particle_glow += srgb2rgb(texture2D(tex_glow_source_particles, particle_uv + vec2( p.x,  p.y)).rgb);
+	const vec2 pixel = 1.0 / vec2(430.0, 242.0);
 
-	return rgb2srgb(particle_glow);
+	// Old downsample
+	particle_glow += srgb2rgb(texture2D(tex_glow_source_particles, uv + vec2(-pixel.x, -pixel.y)).rgb);
+	particle_glow += srgb2rgb(texture2D(tex_glow_source_particles, uv + vec2( pixel.x, -pixel.y)).rgb);
+	particle_glow += srgb2rgb(texture2D(tex_glow_source_particles, uv + vec2(-pixel.x,  pixel.y)).rgb);
+	particle_glow += srgb2rgb(texture2D(tex_glow_source_particles, uv + vec2( pixel.x,  pixel.y)).rgb);
+
+	return particle_glow;
 }
 
-vec3 sample_color_0(ivec2 st){
-	ivec2 clamped_st = clamp(st, ivec2(0), ivec2(107, 59));
-	return texelFetch(BUFFER, clamped_st, 0).rgb;
+vec3 sample_particle_glow(vec2 uv){
+	vec2 particle_uv = vec2(uv.x, 1.0 - uv.y);
+	vec3 particle_glow = downsample_particle_glow(particle_uv);
+	return particle_glow;
 }
 
-vec3 expand_glow_source_color(vec2 uv){
-	ivec2 st = ivec2(round(uv * (VBUF_COLOR_1.size - vec2(1.0))));
+vec3 expand_color(vec2 uv, VBuffer buff){
+	ivec2 st = ivec2(round(uv * (buff.size - vec2(1.0)))) + ivec2(buff.pos);
+	ivec2 buff_min = ivec2(buff.pos);
+	ivec2 buff_max = ivec2(buff.pos) + ivec2(buff.size) - ivec2(1);
 	vec3 s = vec3(0.0);
 
-	s = max(s, srgb2rgb(sample_color_0(st + ivec2(-1, -1))));
-	s = max(s, srgb2rgb(sample_color_0(st + ivec2( 0, -1))));
-	s = max(s, srgb2rgb(sample_color_0(st + ivec2( 1, -1))));
-	s = max(s, srgb2rgb(sample_color_0(st + ivec2(-1,  0))));
-	s = max(s, srgb2rgb(sample_color_0(st + ivec2( 0,  0))));
-	s = max(s, srgb2rgb(sample_color_0(st + ivec2( 1,  0))));
-	s = max(s, srgb2rgb(sample_color_0(st + ivec2(-1,  1))));
-	s = max(s, srgb2rgb(sample_color_0(st + ivec2( 0,  1))));
-	s = max(s, srgb2rgb(sample_color_0(st + ivec2( 1,  1))));
+	s = max(s, srgb2rgb(texelFetch(BUFFER, clamp(st + ivec2(-1,-1), buff_min, buff_max), 0).rgb));
+	s = max(s, srgb2rgb(texelFetch(BUFFER, clamp(st + ivec2( 0,-1), buff_min, buff_max), 0).rgb));
+	s = max(s, srgb2rgb(texelFetch(BUFFER, clamp(st + ivec2( 1,-1), buff_min, buff_max), 0).rgb));
+	s = max(s, srgb2rgb(texelFetch(BUFFER, clamp(st + ivec2(-1, 0), buff_min, buff_max), 0).rgb));
+	s = max(s, srgb2rgb(texelFetch(BUFFER, clamp(st + ivec2( 0, 0), buff_min, buff_max), 0).rgb));
+	s = max(s, srgb2rgb(texelFetch(BUFFER, clamp(st + ivec2( 1, 0), buff_min, buff_max), 0).rgb));
+	s = max(s, srgb2rgb(texelFetch(BUFFER, clamp(st + ivec2(-1, 1), buff_min, buff_max), 0).rgb));
+	s = max(s, srgb2rgb(texelFetch(BUFFER, clamp(st + ivec2( 0, 1), buff_min, buff_max), 0).rgb));
+	s = max(s, srgb2rgb(texelFetch(BUFFER, clamp(st + ivec2( 1, 1), buff_min, buff_max), 0).rgb));
 
-	return rgb2srgb(s);
+	return s;
 }
 
 void main(){
@@ -176,22 +182,25 @@ void main(){
 		outColor.rgb = advance_frame();
 	}
 
+
     if (within(VBUF_COLOR_0)) {
-		outColor.rgb = sample_glow_source_sum(st);
+		vec2 uv = global_st_to_vbuffer_uv(st, VBUF_COLOR_0);
+		outColor.rgb = rgb2srgb(sample_glow_source_sum(st));
     }
 
     if (within(VBUF_COLOR_1)) {
 		vec2 uv = global_st_to_vbuffer_uv(st, VBUF_COLOR_1);
-        outColor.rgb = expand_glow_source_color(uv);
+        outColor.rgb = rgb2srgb(expand_color(uv, VBUF_COLOR_0));
     }
 
     if (within(VBUF_PARTICLE_0)) {
 		vec2 uv = global_st_to_vbuffer_uv(st, VBUF_PARTICLE_0);
-		outColor.rgb = downsample_particle_glow(uv);
+		outColor.rgb = rgb2srgb(sample_particle_glow(uv) * RTX_PARTICLE_BRIGHTNESS);
     }
 
     if (within(VBUF_PARTICLE_1)) {
-		outColor.rgb = texelFetch(BUFFER, st - ivec2(0, 60),0).rgb;
+		vec2 uv = global_st_to_vbuffer_uv(st, VBUF_PARTICLE_1);
+        outColor.rgb = rgb2srgb(expand_color(uv, VBUF_PARTICLE_0));
     }
 
     if (within(VBUF_NORMAL_0)) {
@@ -216,6 +225,32 @@ void main(){
 		//   - 6-7: Previous material for lower half of screen
 		uint materialUpper = getMaterial(sdf_st_upper);
 		uint materialLower = getMaterial(sdf_st_lower);
+
+		// Fill in material for particle pixels
+		#ifdef RTX_PARTICLE_FILL_AIR_ONLY
+		if (materialLower == 3u){
+		#endif
+			vec2 uv_lower = vbuffer_st_to_vbuffer_uv(sdf_st_lower, SDF) * vec2(1.0, 0.5);
+			vec3 particle_lower = sample_particle_glow(uv_lower);
+			if (max(max(particle_lower.r, particle_lower.g),particle_lower.b) > RTX_PARTICLE_THRESHOLD){
+				materialLower = 1u;
+			}
+		#ifdef RTX_PARTICLE_FILL_AIR_ONLY
+		}
+		#endif
+
+		#ifdef RTX_PARTICLE_FILL_AIR_ONLY
+		if (materialUpper == 3u){
+		#endif
+			vec2 uv_upper = vbuffer_st_to_vbuffer_uv(sdf_st_upper, SDF) * vec2(1.0, 0.5);
+			vec3 particle_upper = sample_particle_glow(uv_upper);
+			if (max(max(particle_upper.r, particle_upper.g), particle_upper.b) > RTX_PARTICLE_THRESHOLD){
+				materialUpper = 1u;
+			}
+		#ifdef RTX_PARTICLE_FILL_AIR_ONLY
+		}
+		#endif
+
 		uint currentMaterials = materialUpper << 2 | materialLower;
 
 		vec3 previousFrame = texelFetch(BUFFER, st, 0).rgb;
@@ -257,10 +292,6 @@ void main(){
 		float threshold = 2.0;
 		vec2 pixel = vec2(1.0) / vec2(107.0, 60.0);
 		vec3 glow = smartDeNoise(uv, pixel, sigma, kSigma, threshold);
-
-		// Add vanilla particle glow
-		vec3 particle_glow = texelFetch(BUFFER, ivec2(VBUF_PARTICLE_1.pos + round(uv * (VBUF_PARTICLE_1.size - vec2(1.0)))), 0).rgb;
-		glow += srgb2rgb(particle_glow) * 127.0;
 
 		uvec3 glow_bits = uvec3(glow * 255.0);
 		glow_bits = min(glow_bits, 0xFFFFu);

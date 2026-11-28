@@ -87,6 +87,7 @@ varying vec2 tex_coord_fogofwar;
 // #define RTX_DEBUG_EMITTER_FILL
 // #define RTX_DEBUG_MATERIAL
 // #define RTX_DEBUG_EMITTER_COLOR
+// #define RTX_DEBUG_PARTICLE_COLOR
 // #define RTX_DEBUG_GLOW_COLOR
 // #define RTX_DEBUG_LIGHTS
 // #define RTX_DEBUG_NORMAL
@@ -381,6 +382,11 @@ vec3 rtx_debug(in vec2 uv, in vec2 glow_uv, in vec3 color){
 	color = sample_emitter_color(coord_glow_compensated);
 	#endif
 
+	// ============= Particle color ==============
+	#ifdef RTX_DEBUG_PARTICLE_COLOR
+	color = sample_particle_color(coord_glow_compensated);
+	#endif
+
 	#ifdef RTX_DEBUG_SDF
 	color = vec3(sample_sdf(uv_to_glow_uv(uv) * GLOW_BOUNDS).dist);
 	// color.g = sample_sdf(uv_to_glow_uv(uv) * GLOW_BOUNDS).dist;
@@ -438,24 +444,18 @@ vec3 rtx_debug(in vec2 uv, in vec2 glow_uv, in vec3 color){
 
 	// ================ Emissive pixels ================
 	#if defined(RTX_DEBUG_EMITTER) || defined(RTX_DEBUG_EMITTER_FILL)
-	bool emitter_here = sampleMaterial(tex_coord_glow_ * GLOW_BOUNDS) == 2u;
+	uint material = sampleMaterial(tex_coord_glow_ * GLOW_BOUNDS);
 
 	#ifdef RTX_DEBUG_EMITTER_FILL
-	if(emitter_here){
+	if(material == 1u || material == 2u){
 		color = vec3(0.0, 1.0, 1.0);
 	}
 	#else
 
-	bool emitter_side = (
-		sampleMaterial(tex_coord_glow_ * GLOW_BOUNDS + vec2( 1.0,  1.0)) == 2u ||
-		sampleMaterial(tex_coord_glow_ * GLOW_BOUNDS + vec2(-1.0,  1.0)) == 2u ||
-		sampleMaterial(tex_coord_glow_ * GLOW_BOUNDS + vec2( 1.0, -1.0)) == 2u ||
-		sampleMaterial(tex_coord_glow_ * GLOW_BOUNDS + vec2(-1.0, -1.0)) == 2u
-	);
-	if(!emitter_here && emitter_side) {
-		// color = vec3(0.0, 1.0, 1.0);
-	} else if(emitter_here) {
+	if(material == 2u) {
 		color = rgb2srgb(sample_emitter_color(tex_coord_glow_));
+	} else if(material == 1u) {
+		color = rgb2srgb(sample_particle_color(tex_coord_glow_));
 	}
 	#endif
 	#endif

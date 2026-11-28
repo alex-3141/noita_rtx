@@ -5,9 +5,9 @@
 
 // Material types
 // Opaque               0
-// Liquid				1
-// Emissive             2
-// Air or Gas           3
+// Emissive Transparent	1
+// Emissive Opaque      2
+// Transparent          3
 
 uint getMaterialType(vec4 color){
 	uvec4 color_u = uvec4(color * 255.0);
@@ -18,7 +18,7 @@ uint getMaterialType(vec4 color){
 
 	// Liquid. non-emissive
 	if ((color_u.r & 64u) != 0u && color.a == 1.0){
-		return 1u;
+		return 3u;
 	}
 
 	// Opaque
@@ -78,7 +78,7 @@ uint getMaterialType(vec4 color){
 		return 2u;
 	}
 
-	// No material identified, default to air
+	// No material identified, default to transparent
 	return 3u;
 }
 
@@ -101,13 +101,13 @@ float materialOcclusionFactor(uint material){
 		return 0.89; // Opaque
 	}
 	if(material == 1u){
-		return 0.97; // Liquid
+		return 1.0; // Emissive Transparent
 	}
 	if(material == 2u){
-		return 0.91; // Emissive
+		return 0.91; // Emissive Opaque
 	}
 
-	return 1.0; // Air or gas
+	return 1.0; // Transparent
 }
 
 

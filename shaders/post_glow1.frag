@@ -54,9 +54,13 @@ vec3 castRays(vec2 uv){
 			float dist = sdfSample.dist * SDF_RANGE;
 			float occlusionFactor = materialOcclusionFactor(sdfSample.material);
 
-			// Check if emissive
-			if(sdfSample.material == 2u){
-                vec3 emitter_color = srgb2rgb(sample_emitter_color(pos / GLOW_BOUNDS));
+			if(sdfSample.material == 1u){
+				// Particle glow
+				vec3 emitter_color = srgb2rgb(sample_particle_color(pos / GLOW_BOUNDS));
+				color += emitter_color * rayIntensity;
+			} else if(sdfSample.material == 2u){
+				// Material glow
+				vec3 emitter_color = srgb2rgb(sample_emitter_color(pos / GLOW_BOUNDS));
 				color += emitter_color * rayIntensity;
 				// Use the brightness of the emitter in the occlusion factor. This allows rays to more easily
 				// penetrate dark particels like smoke, and limits ray penetration for very bright materials

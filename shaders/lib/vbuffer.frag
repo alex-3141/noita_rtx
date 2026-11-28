@@ -11,14 +11,14 @@
 const vec2 GLOW_SIZE = vec2(431.0, 242.0);
 const vec2 GLOW_BOUNDS = GLOW_SIZE - vec2(1.0);
 
-// 1 pixel is taken off the particle buffer width so that the color and normal
-// buffers can be 1/4 scale
+// Particle buffers are given a smaller width to allow other buffers to be multiples of 1/4 resolution, due to the
+// overall buffer being 431 pixels wide
 
 const VBuffer GLOW = VBuffer(vec2(0.0, 0.0), vec2(431.0, 242.0));
 const VBuffer VBUF_COLOR_0 = VBuffer(vec2(0.0, 0.0), vec2(108.0, 60.0));
 const VBuffer VBUF_COLOR_1 = VBuffer(vec2(0.0, 60.0), vec2(108.0, 60.0));
-const VBuffer VBUF_PARTICLE_0 = VBuffer(vec2(108.0, 0.0), vec2(107.0, 60.0));
-const VBuffer VBUF_PARTICLE_1 = VBuffer(vec2(108.0, 60.0), vec2(107.0, 60.0));
+const VBuffer VBUF_PARTICLE_0 = VBuffer(vec2(108.0, 0.0), vec2(106.0, 60.0));
+const VBuffer VBUF_PARTICLE_1 = VBuffer(vec2(108.0, 60.0), vec2(106.0, 60.0));
 const VBuffer VBUF_NORMAL_0 = VBuffer(vec2(214.0, 0.0), vec2(108.0, 60.0));
 const VBuffer VBUF_NORMAL_1 = VBuffer(vec2(322.0, 0.0), vec2(108.0, 60.0));
 const VBuffer VBUF_HDR = VBuffer(vec2(214.0, 60.0), vec2(214.0, 60.0));
@@ -146,6 +146,18 @@ vec3 sample_hdr_buffer_uninterpolated(vec2 uv) {
 
 vec3 sample_emitter_color(vec2 uv) {
     ivec2 st = ivec2(round(uv * (VBUF_COLOR_1.size - vec2(1.0)) + VBUF_COLOR_1.pos));
+	vec3 color = texelFetch(BUFFER, st, 0).rgb;
+
+	if (color == vec3(0.0)) {
+        // Blast an extremely bright magenta color to make color lookup misses obvious during debugging
+		// return vec3(2.0, 0.0, 2.0);
+	}
+
+	return color;
+}
+
+vec3 sample_particle_color(vec2 uv) {
+    ivec2 st = ivec2(round(uv * (VBUF_PARTICLE_1.size - vec2(1.0)) + VBUF_PARTICLE_1.pos));
 	vec3 color = texelFetch(BUFFER, st, 0).rgb;
 
 	if (color == vec3(0.0)) {
