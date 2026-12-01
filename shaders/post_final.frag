@@ -93,7 +93,7 @@ varying vec2 tex_coord_fogofwar;
 // #define RTX_DEBUG_NORMAL
 // #define RTX_DEBUG_ALIGN
 
-#define TONEMAP_FNC tonemapUncharted2
+#define TONEMAP_FNC tonemapUncharted2Custom
 #undef DIGITS_SIZE
 #define DIGITS_SIZE vec2(0.25)
 #define BUFFER tex_glow
@@ -106,6 +106,7 @@ uniform vec4 rtx_exposure_ambient_dust;
 const vec2 SCREEN_SIZE = vec2(431.0, 242.0);
 
 // Includes
+#include "./lib/tonemap.frag"
 #include "../lygia/draw/digits.glsl"
 #include "../lygia/color/tonemap.glsl"
 #include "../lygia/color/space/srgb2rgb.glsl"
