@@ -11,8 +11,8 @@ uniform float		time;
 out vec4 outColor;
 
 #define BUFFER tex_glow_prev_frame
-#define RTX_PARTICLE_BRIGHTNESS 1.0
 #define RTX_PARTICLE_THRESHOLD 0.001
+#define RTX_PARTICLE_CURVE 0.5
 #define RTX_PARTICLE_FILL_AIR_ONLY
 
 // Lygia includes
@@ -47,53 +47,98 @@ uint getMaterial(ivec2 st) {
 	return mat_here;
 }
 
-vec3 sample_glow_source_st(ivec2 st){
+vec3 sample_glow_source_st(ivec2 st, uint material){
 	ivec2 st_clamped = clamp(st, ivec2(0), ivec2(GLOW_BOUNDS));
 	vec4 s = texelFetch(tex_glow_source, st_clamped, 0);
 
-	// Disregard non-emissive particles. This also filters out undesired colors
-	if(getMaterialType(s) != 2u) {
+	if(getMaterialType(s) != material) {
 		return vec3(0.0);
 	}
 
 	return s.rgb * 4.0;
 }
 
-vec3 sample_glow_source_sum(ivec2 st){
+vec3 sample_glow_source_average(vec2 uv, uint material){
+	ivec2 st = ivec2(uv * GLOW_BOUNDS);
+	vec3 sum = vec3(0.0);
+	float count = 0.0;
+
+	// This would ideally be a direct 4x downscale, but the color buffers are slightly
+	// smaller than 1/4 the size of the glow source texture so we have to scan a 5x5 area
+	// to make sure nothing is missed
+
+	sum += srgb2rgb(sample_glow_source_st(st + ivec2( 0,  0), material));
+	sum += srgb2rgb(sample_glow_source_st(st + ivec2( 1,  0), material));
+	sum += srgb2rgb(sample_glow_source_st(st + ivec2( 2,  0), material));
+	sum += srgb2rgb(sample_glow_source_st(st + ivec2( 3,  0), material));
+	sum += srgb2rgb(sample_glow_source_st(st + ivec2( 0,  1), material));
+	sum += srgb2rgb(sample_glow_source_st(st + ivec2( 1,  1), material));
+	sum += srgb2rgb(sample_glow_source_st(st + ivec2( 2,  1), material));
+	sum += srgb2rgb(sample_glow_source_st(st + ivec2( 3,  1), material));
+	sum += srgb2rgb(sample_glow_source_st(st + ivec2( 0,  2), material));
+	sum += srgb2rgb(sample_glow_source_st(st + ivec2( 1,  2), material));
+	sum += srgb2rgb(sample_glow_source_st(st + ivec2( 2,  2), material));
+	sum += srgb2rgb(sample_glow_source_st(st + ivec2( 3,  2), material));
+	sum += srgb2rgb(sample_glow_source_st(st + ivec2( 0,  3), material));
+	sum += srgb2rgb(sample_glow_source_st(st + ivec2( 1,  3), material));
+	sum += srgb2rgb(sample_glow_source_st(st + ivec2( 2,  3), material));
+	sum += srgb2rgb(sample_glow_source_st(st + ivec2( 3,  3), material));
+
+	count += 16.0;
+
+	// Edge case, as source glow texture is 2 pixels taller than the 1/4 scaled
+	// buffer we're filling
+	if(st.y == 59){
+		sum += srgb2rgb(sample_glow_source_st(st + ivec2( 0,  4), material));
+		sum += srgb2rgb(sample_glow_source_st(st + ivec2( 1,  4), material));
+		sum += srgb2rgb(sample_glow_source_st(st + ivec2( 2,  4), material));
+		sum += srgb2rgb(sample_glow_source_st(st + ivec2( 3,  4), material));
+		sum += srgb2rgb(sample_glow_source_st(st + ivec2( 0,  5), material));
+		sum += srgb2rgb(sample_glow_source_st(st + ivec2( 1,  5), material));
+		sum += srgb2rgb(sample_glow_source_st(st + ivec2( 2,  5), material));
+		sum += srgb2rgb(sample_glow_source_st(st + ivec2( 3,  5), material));
+		count += 8.0;
+	}
+
+	return sum / count;
+}
+
+vec3 sample_glow_source_max(vec2 uv, uint material){
+	ivec2 st = ivec2(uv * GLOW_BOUNDS);
 	vec3 sum = vec3(0.0);
 
 	// This would ideally be a direct 4x downscale, but the color buffers are slightly
 	// smaller than 1/4 the size of the glow source texture so we have to scan a 5x5 area
 	// to make sure nothing is missed
 
-	sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 0,  0))));
-	sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 1,  0))));
-	sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 2,  0))));
-	sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 3,  0))));
-	sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 0,  1))));
-	sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 1,  1))));
-	sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 2,  1))));
-	sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 3,  1))));
-	sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 0,  2))));
-	sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 1,  2))));
-	sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 2,  2))));
-	sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 3,  2))));
-	sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 0,  3))));
-	sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 1,  3))));
-	sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 2,  3))));
-	sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 3,  3))));
+	sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 0,  0), material)));
+	sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 1,  0), material)));
+	sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 2,  0), material)));
+	sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 3,  0), material)));
+	sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 0,  1), material)));
+	sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 1,  1), material)));
+	sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 2,  1), material)));
+	sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 3,  1), material)));
+	sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 0,  2), material)));
+	sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 1,  2), material)));
+	sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 2,  2), material)));
+	sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 3,  2), material)));
+	sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 0,  3), material)));
+	sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 1,  3), material)));
+	sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 2,  3), material)));
+	sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 3,  3), material)));
 
 	// Edge case, as source glow texture is 2 pixels taller than the 1/4 scaled
 	// buffer we're filling
 	if(st.y == 59){
-		sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 0,  4))));
-		sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 1,  4))));
-		sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 2,  4))));
-		sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 3,  4))));
-		sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 0,  5))));
-		sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 1,  5))));
-		sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 2,  5))));
-		sum = max(sum, srgb2rgb(sample_glow_source_st(st * 4 + ivec2( 3,  5))));
+		sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 0,  4), material)));
+		sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 1,  4), material)));
+		sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 2,  4), material)));
+		sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 3,  4), material)));
+		sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 0,  5), material)));
+		sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 1,  5), material)));
+		sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 2,  5), material)));
+		sum = max(sum, srgb2rgb(sample_glow_source_st(st + ivec2( 3,  5), material)));
 	}
 
 	return sum;
@@ -146,6 +191,14 @@ vec3 downsample_particle_glow(vec2 uv){
 	particle_glow += srgb2rgb(texture2D(tex_glow_source_particles, uv + vec2( pixel.x, -pixel.y)).rgb);
 	particle_glow += srgb2rgb(texture2D(tex_glow_source_particles, uv + vec2(-pixel.x,  pixel.y)).rgb);
 	particle_glow += srgb2rgb(texture2D(tex_glow_source_particles, uv + vec2( pixel.x,  pixel.y)).rgb);
+	particle_glow *= 0.25;
+
+	// Many particles can stack on top of eachother, so this is made nonlinear to reduce extremes
+	particle_glow = vec3(
+		pow(particle_glow.r, RTX_PARTICLE_CURVE),
+		pow(particle_glow.g, RTX_PARTICLE_CURVE),
+		pow(particle_glow.b, RTX_PARTICLE_CURVE)
+	);
 
 	return particle_glow;
 }
@@ -182,25 +235,26 @@ void main(){
 		outColor.rgb = advance_frame();
 	}
 
-
-    if (within(VBUF_COLOR_0)) {
-		vec2 uv = global_st_to_vbuffer_uv(st, VBUF_COLOR_0);
-		outColor.rgb = rgb2srgb(sample_glow_source_sum(st));
+    if (within(VBUF_COLOR_OPAQUE_0)) {
+		vec2 uv = global_st_to_vbuffer_uv(st, VBUF_COLOR_OPAQUE_0);
+		outColor.rgb = rgb2srgb(sample_glow_source_max(uv, 2u));
     }
 
-    if (within(VBUF_COLOR_1)) {
-		vec2 uv = global_st_to_vbuffer_uv(st, VBUF_COLOR_1);
-        outColor.rgb = rgb2srgb(expand_color(uv, VBUF_COLOR_0));
+    if (within(VBUF_COLOR_OPAQUE_1)) {
+		vec2 uv = global_st_to_vbuffer_uv(st, VBUF_COLOR_OPAQUE_1);
+        outColor.rgb = rgb2srgb(expand_color(uv, VBUF_COLOR_OPAQUE_0));
     }
 
-    if (within(VBUF_PARTICLE_0)) {
-		vec2 uv = global_st_to_vbuffer_uv(st, VBUF_PARTICLE_0);
-		outColor.rgb = rgb2srgb(sample_particle_glow(uv) * RTX_PARTICLE_BRIGHTNESS);
+    if (within(VBUF_COLOR_TRANSPARENT_0)) {
+		vec2 uv = global_st_to_vbuffer_uv(st, VBUF_COLOR_TRANSPARENT_0);
+		vec3 particle_color = sample_particle_glow(uv);
+		vec3 material_color = sample_glow_source_average(uv, 1u);
+		outColor.rgb = rgb2srgb(particle_color + material_color);
     }
 
-    if (within(VBUF_PARTICLE_1)) {
-		vec2 uv = global_st_to_vbuffer_uv(st, VBUF_PARTICLE_1);
-        outColor.rgb = rgb2srgb(expand_color(uv, VBUF_PARTICLE_0));
+    if (within(VBUF_COLOR_TRANSPARENT_1)) {
+		vec2 uv = global_st_to_vbuffer_uv(st, VBUF_COLOR_TRANSPARENT_1);
+        outColor.rgb = rgb2srgb(expand_color(uv, VBUF_COLOR_TRANSPARENT_0));
     }
 
     if (within(VBUF_NORMAL_0)) {

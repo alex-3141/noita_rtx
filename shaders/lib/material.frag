@@ -73,7 +73,12 @@ uint getMaterialType(vec4 color){
 		return 3u;
 	};
 
-	// Emissive
+	// Emissive Transparent
+	if((color_u.r & 64u) == 0u && color.a == 1.0){
+		return 1u;
+	}
+
+	// Emissive Opaque
 	if((color_u.r & 64u) == 0u){
 		return 2u;
 	}

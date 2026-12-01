@@ -55,11 +55,12 @@ vec3 castRays(vec2 uv){
 			float occlusionFactor = materialOcclusionFactor(sdfSample.material);
 
 			if(sdfSample.material == 1u){
-				// Particle glow
+				// Transparent Emitter
 				vec3 emitter_color = srgb2rgb(sample_particle_color(pos / GLOW_BOUNDS));
-				color += emitter_color * rayIntensity;
+				color += emitter_color * dist * rayIntensity * 0.1;
+				// color += emitter_color * rayIntensity;
 			} else if(sdfSample.material == 2u){
-				// Material glow
+				// Opaque Emitter
 				vec3 emitter_color = srgb2rgb(sample_emitter_color(pos / GLOW_BOUNDS));
 				color += emitter_color * rayIntensity;
 				// Use the brightness of the emitter in the occlusion factor. This allows rays to more easily

@@ -309,8 +309,8 @@ vec3 rtx_compute_light(in vec2 tex_coord, in vec2 tex_coord_glow){
 	float ambient = rtx_exposure_ambient_dust.y;
 
 	// Light multipliers. These should balance all light sources to a common standard candle at 1.0 exposure
-	const float point_mul = 20.0;
-	const float glow_mul = 1.0;
+	const float point_mul = 15.0;
+	const float glow_mul = 0.5;
 
 	point_light *= point_mul;
 	glow_light *= glow_mul;
